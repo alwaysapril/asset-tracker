@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Intelligent Asset Tracker API
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 import * as zod from "zod";
 
@@ -15,58 +15,262 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * @summary List all assets
+ * @summary Login
  */
-export const ListAssetsQueryParams = zod.object({
-  category: zod
-    .enum(["clothing", "pharmaceutical", "food", "equipment", "other"])
-    .optional(),
-  status: zod
-    .enum(["active", "inactive", "lost", "in_transit", "in_storage"])
-    .optional(),
-  search: zod.coerce.string().optional(),
+export const LoginBody = zod.object({
+  email: zod.string(),
+  password: zod.string(),
 });
 
-export const ListAssetsResponseItem = zod.object({
+export const LoginResponse = zod.object({
   id: zod.number(),
   name: zod.string(),
+  email: zod.string(),
+  role: zod.enum(["admin", "user"]),
+  company: zod.string().nullish(),
+  department: zod.string().nullish(),
+});
+
+/**
+ * @summary Get current user
+ */
+export const GetMeResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  email: zod.string(),
+  role: zod.enum(["admin", "user"]),
+  company: zod.string().nullish(),
+  department: zod.string().nullish(),
+});
+
+/**
+ * @summary List all users (admin only)
+ */
+export const ListUsersResponseItem = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  email: zod.string(),
+  role: zod.enum(["admin", "user"]),
+  company: zod.string().nullish(),
+  department: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  status: zod.enum(["active", "inactive"]),
+  assignedAssetCount: zod.number(),
+  createdAt: zod.coerce.date(),
+  lastLogin: zod.coerce.date().nullish(),
+});
+export const ListUsersResponse = zod.array(ListUsersResponseItem);
+
+/**
+ * @summary Create user (admin only)
+ */
+export const CreateUserBody = zod.object({
+  name: zod.string(),
+  email: zod.string(),
+  password: zod.string(),
+  role: zod.enum(["admin", "user"]),
+  company: zod.string().nullish(),
+  department: zod.string().nullish(),
+  phone: zod.string().nullish(),
+});
+
+/**
+ * @summary Get user by ID (admin only)
+ */
+export const GetUserParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetUserResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  email: zod.string(),
+  role: zod.enum(["admin", "user"]),
+  company: zod.string().nullish(),
+  department: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  status: zod.enum(["active", "inactive"]),
+  assignedAssetCount: zod.number(),
+  createdAt: zod.coerce.date(),
+  lastLogin: zod.coerce.date().nullish(),
+});
+
+/**
+ * @summary Update user (admin only)
+ */
+export const UpdateUserParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateUserBody = zod.object({
+  name: zod.string().optional(),
+  email: zod.string().optional(),
+  password: zod.string().nullish(),
+  role: zod.enum(["admin", "user"]).optional(),
+  company: zod.string().nullish(),
+  department: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  status: zod.enum(["active", "inactive"]).optional(),
+});
+
+export const UpdateUserResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  email: zod.string(),
+  role: zod.enum(["admin", "user"]),
+  company: zod.string().nullish(),
+  department: zod.string().nullish(),
+  phone: zod.string().nullish(),
+  status: zod.enum(["active", "inactive"]),
+  assignedAssetCount: zod.number(),
+  createdAt: zod.coerce.date(),
+  lastLogin: zod.coerce.date().nullish(),
+});
+
+/**
+ * @summary Delete user (admin only)
+ */
+export const DeleteUserParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Get assets assigned to user
+ */
+export const GetUserAssetsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetUserAssetsResponseItem = zod.object({
+  id: zod.number(),
   tagId: zod.string(),
+  name: zod.string(),
   category: zod.enum([
     "clothing",
     "pharmaceutical",
     "food",
     "equipment",
+    "logistics",
+    "hospital",
+    "construction",
     "other",
   ]),
-  status: zod.enum(["active", "inactive", "lost", "in_transit", "in_storage"]),
-  description: zod.string().nullish(),
+  status: zod.enum(["active", "in_storage", "in_transit", "lost", "warning"]),
   location: zod.string().nullish(),
   temperature: zod.number().nullish(),
   minTemperature: zod.number().nullish(),
   maxTemperature: zod.number().nullish(),
+  batteryLevel: zod.number().nullish(),
+  description: zod.string().nullish(),
+  assignedUserId: zod.number().nullish(),
+  assignedUserName: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const GetUserAssetsResponse = zod.array(GetUserAssetsResponseItem);
+
+/**
+ * @summary Get alerts for user's assets
+ */
+export const GetUserAlertsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetUserAlertsResponseItem = zod.object({
+  id: zod.number(),
+  assetId: zod.number(),
+  assetName: zod.string(),
+  tagId: zod.string(),
+  type: zod.enum([
+    "temperature_high",
+    "temperature_low",
+    "location_change",
+    "lost",
+    "unauthorized_removal",
+    "battery_low",
+  ]),
+  severity: zod.enum(["low", "medium", "high", "critical"]),
+  message: zod.string(),
+  resolved: zod.boolean(),
+  resolvedAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const GetUserAlertsResponse = zod.array(GetUserAlertsResponseItem);
+
+/**
+ * @summary List assets (filtered by user if not admin)
+ */
+export const ListAssetsQueryParams = zod.object({
+  category: zod
+    .enum([
+      "clothing",
+      "pharmaceutical",
+      "food",
+      "equipment",
+      "logistics",
+      "hospital",
+      "construction",
+      "other",
+    ])
+    .optional(),
+  status: zod
+    .enum(["active", "in_storage", "in_transit", "lost", "warning"])
+    .optional(),
+  search: zod.coerce.string().optional(),
+  assignedUserId: zod.coerce.number().optional(),
+});
+
+export const ListAssetsResponseItem = zod.object({
+  id: zod.number(),
+  tagId: zod.string(),
+  name: zod.string(),
+  category: zod.enum([
+    "clothing",
+    "pharmaceutical",
+    "food",
+    "equipment",
+    "logistics",
+    "hospital",
+    "construction",
+    "other",
+  ]),
+  status: zod.enum(["active", "in_storage", "in_transit", "lost", "warning"]),
+  location: zod.string().nullish(),
+  temperature: zod.number().nullish(),
+  minTemperature: zod.number().nullish(),
+  maxTemperature: zod.number().nullish(),
+  batteryLevel: zod.number().nullish(),
+  description: zod.string().nullish(),
+  assignedUserId: zod.number().nullish(),
+  assignedUserName: zod.string().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
 export const ListAssetsResponse = zod.array(ListAssetsResponseItem);
 
 /**
- * @summary Create a new asset
+ * @summary Create asset (admin only)
  */
 export const CreateAssetBody = zod.object({
-  name: zod.string(),
   tagId: zod.string(),
+  name: zod.string(),
   category: zod.enum([
     "clothing",
     "pharmaceutical",
     "food",
     "equipment",
+    "logistics",
+    "hospital",
+    "construction",
     "other",
   ]),
-  status: zod.enum(["active", "inactive", "lost", "in_transit", "in_storage"]),
-  description: zod.string().nullish(),
+  status: zod.enum(["active", "in_storage", "in_transit", "lost", "warning"]),
   location: zod.string().nullish(),
+  description: zod.string().nullish(),
   minTemperature: zod.number().nullish(),
   maxTemperature: zod.number().nullish(),
+  batteryLevel: zod.number().nullish(),
+  assignedUserId: zod.number().nullish(),
 });
 
 /**
@@ -78,21 +282,27 @@ export const GetAssetParams = zod.object({
 
 export const GetAssetResponse = zod.object({
   id: zod.number(),
-  name: zod.string(),
   tagId: zod.string(),
+  name: zod.string(),
   category: zod.enum([
     "clothing",
     "pharmaceutical",
     "food",
     "equipment",
+    "logistics",
+    "hospital",
+    "construction",
     "other",
   ]),
-  status: zod.enum(["active", "inactive", "lost", "in_transit", "in_storage"]),
-  description: zod.string().nullish(),
+  status: zod.enum(["active", "in_storage", "in_transit", "lost", "warning"]),
   location: zod.string().nullish(),
   temperature: zod.number().nullish(),
   minTemperature: zod.number().nullish(),
   maxTemperature: zod.number().nullish(),
+  batteryLevel: zod.number().nullish(),
+  description: zod.string().nullish(),
+  assignedUserId: zod.number().nullish(),
+  assignedUserName: zod.string().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -107,121 +317,116 @@ export const UpdateAssetParams = zod.object({
 export const UpdateAssetBody = zod.object({
   name: zod.string().optional(),
   category: zod
-    .enum(["clothing", "pharmaceutical", "food", "equipment", "other"])
+    .enum([
+      "clothing",
+      "pharmaceutical",
+      "food",
+      "equipment",
+      "logistics",
+      "hospital",
+      "construction",
+      "other",
+    ])
     .optional(),
   status: zod
-    .enum(["active", "inactive", "lost", "in_transit", "in_storage"])
+    .enum(["active", "in_storage", "in_transit", "lost", "warning"])
     .optional(),
-  description: zod.string().nullish(),
   location: zod.string().nullish(),
+  description: zod.string().nullish(),
   minTemperature: zod.number().nullish(),
   maxTemperature: zod.number().nullish(),
+  batteryLevel: zod.number().nullish(),
+  assignedUserId: zod.number().nullish(),
 });
 
 export const UpdateAssetResponse = zod.object({
   id: zod.number(),
-  name: zod.string(),
   tagId: zod.string(),
+  name: zod.string(),
   category: zod.enum([
     "clothing",
     "pharmaceutical",
     "food",
     "equipment",
+    "logistics",
+    "hospital",
+    "construction",
     "other",
   ]),
-  status: zod.enum(["active", "inactive", "lost", "in_transit", "in_storage"]),
-  description: zod.string().nullish(),
+  status: zod.enum(["active", "in_storage", "in_transit", "lost", "warning"]),
   location: zod.string().nullish(),
   temperature: zod.number().nullish(),
   minTemperature: zod.number().nullish(),
   maxTemperature: zod.number().nullish(),
+  batteryLevel: zod.number().nullish(),
+  description: zod.string().nullish(),
+  assignedUserId: zod.number().nullish(),
+  assignedUserName: zod.string().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
 
 /**
- * @summary Delete asset
+ * @summary Delete asset (admin only)
  */
 export const DeleteAssetParams = zod.object({
   id: zod.coerce.number(),
 });
 
 /**
- * @summary Get location history for an asset
+ * @summary Get tracking history for asset
  */
-export const GetAssetLocationsParams = zod.object({
+export const GetAssetTrackingParams = zod.object({
   id: zod.coerce.number(),
 });
 
-export const getAssetLocationsQueryLimitDefault = 20;
+export const getAssetTrackingQueryLimitDefault = 50;
 
-export const GetAssetLocationsQueryParams = zod.object({
-  limit: zod.coerce.number().default(getAssetLocationsQueryLimitDefault),
+export const GetAssetTrackingQueryParams = zod.object({
+  limit: zod.coerce.number().default(getAssetTrackingQueryLimitDefault),
 });
 
-export const GetAssetLocationsResponseItem = zod.object({
+export const GetAssetTrackingResponseItem = zod.object({
   id: zod.number(),
   assetId: zod.number(),
-  location: zod.string(),
-  stage: zod.enum(["factory", "transport", "warehouse", "hospital", "other"]),
-  latitude: zod.number().nullish(),
-  longitude: zod.number().nullish(),
-  recordedAt: zod.coerce.date(),
+  location: zod.string().nullish(),
+  temperature: zod.number().nullish(),
+  status: zod.string().nullish(),
+  message: zod.string().nullish(),
+  timestamp: zod.coerce.date(),
 });
-export const GetAssetLocationsResponse = zod.array(
-  GetAssetLocationsResponseItem,
-);
+export const GetAssetTrackingResponse = zod.array(GetAssetTrackingResponseItem);
 
 /**
- * @summary Add location record for an asset
+ * @summary Get alerts for an asset
  */
-export const AddAssetLocationParams = zod.object({
+export const GetAssetAlertsParams = zod.object({
   id: zod.coerce.number(),
 });
 
-export const AddAssetLocationBody = zod.object({
-  location: zod.string(),
-  stage: zod.enum(["factory", "transport", "warehouse", "hospital", "other"]),
-  latitude: zod.number().nullish(),
-  longitude: zod.number().nullish(),
-});
-
-/**
- * @summary Get temperature history for an asset
- */
-export const GetAssetTemperaturesParams = zod.object({
-  id: zod.coerce.number(),
-});
-
-export const getAssetTemperaturesQueryLimitDefault = 20;
-
-export const GetAssetTemperaturesQueryParams = zod.object({
-  limit: zod.coerce.number().default(getAssetTemperaturesQueryLimitDefault),
-});
-
-export const GetAssetTemperaturesResponseItem = zod.object({
+export const GetAssetAlertsResponseItem = zod.object({
   id: zod.number(),
   assetId: zod.number(),
-  temperature: zod.number(),
-  recordedAt: zod.coerce.date(),
+  assetName: zod.string(),
+  tagId: zod.string(),
+  type: zod.enum([
+    "temperature_high",
+    "temperature_low",
+    "location_change",
+    "lost",
+    "unauthorized_removal",
+    "battery_low",
+  ]),
+  severity: zod.enum(["low", "medium", "high", "critical"]),
+  message: zod.string(),
+  resolved: zod.boolean(),
+  resolvedAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
 });
-export const GetAssetTemperaturesResponse = zod.array(
-  GetAssetTemperaturesResponseItem,
-);
+export const GetAssetAlertsResponse = zod.array(GetAssetAlertsResponseItem);
 
 /**
- * @summary Add temperature record for an asset
- */
-export const AddAssetTemperatureParams = zod.object({
-  id: zod.coerce.number(),
-});
-
-export const AddAssetTemperatureBody = zod.object({
-  temperature: zod.number(),
-});
-
-/**
- * @summary List all alerts
+ * @summary List alerts (filtered by user if not admin)
  */
 export const ListAlertsQueryParams = zod.object({
   resolved: zod.coerce.boolean().optional(),
@@ -232,12 +437,14 @@ export const ListAlertsResponseItem = zod.object({
   id: zod.number(),
   assetId: zod.number(),
   assetName: zod.string(),
+  tagId: zod.string(),
   type: zod.enum([
     "temperature_high",
     "temperature_low",
     "location_change",
     "lost",
     "unauthorized_removal",
+    "battery_low",
   ]),
   severity: zod.enum(["low", "medium", "high", "critical"]),
   message: zod.string(),
@@ -258,12 +465,14 @@ export const ResolveAlertResponse = zod.object({
   id: zod.number(),
   assetId: zod.number(),
   assetName: zod.string(),
+  tagId: zod.string(),
   type: zod.enum([
     "temperature_high",
     "temperature_low",
     "location_change",
     "lost",
     "unauthorized_removal",
+    "battery_low",
   ]),
   severity: zod.enum(["low", "medium", "high", "critical"]),
   message: zod.string(),
@@ -273,7 +482,7 @@ export const ResolveAlertResponse = zod.object({
 });
 
 /**
- * @summary Get dashboard summary statistics
+ * @summary Get dashboard summary
  */
 export const GetDashboardSummaryResponse = zod.object({
   totalAssets: zod.number(),
@@ -282,10 +491,11 @@ export const GetDashboardSummaryResponse = zod.object({
   lostAssets: zod.number(),
   unresolvedAlerts: zod.number(),
   criticalAlerts: zod.number(),
+  totalUsers: zod.number(),
 });
 
 /**
- * @summary Get recent activity feed
+ * @summary Get recent activity
  */
 export const getRecentActivityQueryLimitDefault = 10;
 
@@ -312,7 +522,7 @@ export const GetRecentActivityResponse = zod.array(
 );
 
 /**
- * @summary Get asset counts by category
+ * @summary Get asset count by category
  */
 export const GetCategoryBreakdownResponseItem = zod.object({
   category: zod.string(),
@@ -320,4 +530,18 @@ export const GetCategoryBreakdownResponseItem = zod.object({
 });
 export const GetCategoryBreakdownResponse = zod.array(
   GetCategoryBreakdownResponseItem,
+);
+
+/**
+ * @summary Get per-user asset summary (admin only)
+ */
+export const GetUserAssetSummaryResponseItem = zod.object({
+  userId: zod.number(),
+  userName: zod.string(),
+  totalAssets: zod.number(),
+  activeAssets: zod.number(),
+  alertCount: zod.number(),
+});
+export const GetUserAssetSummaryResponse = zod.array(
+  GetUserAssetSummaryResponseItem,
 );

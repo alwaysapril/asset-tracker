@@ -3,10 +3,104 @@
  * Do not edit manually.
  * Api
  * Intelligent Asset Tracker API
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 export interface HealthStatus {
   status: string;
+}
+
+export interface LoginBody {
+  email: string;
+  password: string;
+}
+
+export type AuthUserRole = (typeof AuthUserRole)[keyof typeof AuthUserRole];
+
+export const AuthUserRole = {
+  admin: "admin",
+  user: "user",
+} as const;
+
+export interface AuthUser {
+  id: number;
+  name: string;
+  email: string;
+  role: AuthUserRole;
+  company?: string | null;
+  department?: string | null;
+}
+
+export type UserRole = (typeof UserRole)[keyof typeof UserRole];
+
+export const UserRole = {
+  admin: "admin",
+  user: "user",
+} as const;
+
+export type UserStatus = (typeof UserStatus)[keyof typeof UserStatus];
+
+export const UserStatus = {
+  active: "active",
+  inactive: "inactive",
+} as const;
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+  company?: string | null;
+  department?: string | null;
+  phone?: string | null;
+  status: UserStatus;
+  assignedAssetCount: number;
+  createdAt: string;
+  lastLogin?: string | null;
+}
+
+export type CreateUserBodyRole =
+  (typeof CreateUserBodyRole)[keyof typeof CreateUserBodyRole];
+
+export const CreateUserBodyRole = {
+  admin: "admin",
+  user: "user",
+} as const;
+
+export interface CreateUserBody {
+  name: string;
+  email: string;
+  password: string;
+  role: CreateUserBodyRole;
+  company?: string | null;
+  department?: string | null;
+  phone?: string | null;
+}
+
+export type UpdateUserBodyRole =
+  (typeof UpdateUserBodyRole)[keyof typeof UpdateUserBodyRole];
+
+export const UpdateUserBodyRole = {
+  admin: "admin",
+  user: "user",
+} as const;
+
+export type UpdateUserBodyStatus =
+  (typeof UpdateUserBodyStatus)[keyof typeof UpdateUserBodyStatus];
+
+export const UpdateUserBodyStatus = {
+  active: "active",
+  inactive: "inactive",
+} as const;
+
+export interface UpdateUserBody {
+  name?: string;
+  email?: string;
+  password?: string | null;
+  role?: UpdateUserBodyRole;
+  company?: string | null;
+  department?: string | null;
+  phone?: string | null;
+  status?: UpdateUserBodyStatus;
 }
 
 export type AssetCategory = (typeof AssetCategory)[keyof typeof AssetCategory];
@@ -16,6 +110,9 @@ export const AssetCategory = {
   pharmaceutical: "pharmaceutical",
   food: "food",
   equipment: "equipment",
+  logistics: "logistics",
+  hospital: "hospital",
+  construction: "construction",
   other: "other",
 } as const;
 
@@ -23,23 +120,26 @@ export type AssetStatus = (typeof AssetStatus)[keyof typeof AssetStatus];
 
 export const AssetStatus = {
   active: "active",
-  inactive: "inactive",
-  lost: "lost",
-  in_transit: "in_transit",
   in_storage: "in_storage",
+  in_transit: "in_transit",
+  lost: "lost",
+  warning: "warning",
 } as const;
 
 export interface Asset {
   id: number;
-  name: string;
   tagId: string;
+  name: string;
   category: AssetCategory;
   status: AssetStatus;
-  description?: string | null;
   location?: string | null;
   temperature?: number | null;
   minTemperature?: number | null;
   maxTemperature?: number | null;
+  batteryLevel?: number | null;
+  description?: string | null;
+  assignedUserId?: number | null;
+  assignedUserName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -52,6 +152,9 @@ export const CreateAssetBodyCategory = {
   pharmaceutical: "pharmaceutical",
   food: "food",
   equipment: "equipment",
+  logistics: "logistics",
+  hospital: "hospital",
+  construction: "construction",
   other: "other",
 } as const;
 
@@ -60,21 +163,23 @@ export type CreateAssetBodyStatus =
 
 export const CreateAssetBodyStatus = {
   active: "active",
-  inactive: "inactive",
-  lost: "lost",
-  in_transit: "in_transit",
   in_storage: "in_storage",
+  in_transit: "in_transit",
+  lost: "lost",
+  warning: "warning",
 } as const;
 
 export interface CreateAssetBody {
-  name: string;
   tagId: string;
+  name: string;
   category: CreateAssetBodyCategory;
   status: CreateAssetBodyStatus;
-  description?: string | null;
   location?: string | null;
+  description?: string | null;
   minTemperature?: number | null;
   maxTemperature?: number | null;
+  batteryLevel?: number | null;
+  assignedUserId?: number | null;
 }
 
 export type UpdateAssetBodyCategory =
@@ -85,6 +190,9 @@ export const UpdateAssetBodyCategory = {
   pharmaceutical: "pharmaceutical",
   food: "food",
   equipment: "equipment",
+  logistics: "logistics",
+  hospital: "hospital",
+  construction: "construction",
   other: "other",
 } as const;
 
@@ -93,70 +201,32 @@ export type UpdateAssetBodyStatus =
 
 export const UpdateAssetBodyStatus = {
   active: "active",
-  inactive: "inactive",
-  lost: "lost",
-  in_transit: "in_transit",
   in_storage: "in_storage",
+  in_transit: "in_transit",
+  lost: "lost",
+  warning: "warning",
 } as const;
 
 export interface UpdateAssetBody {
   name?: string;
   category?: UpdateAssetBodyCategory;
   status?: UpdateAssetBodyStatus;
-  description?: string | null;
   location?: string | null;
+  description?: string | null;
   minTemperature?: number | null;
   maxTemperature?: number | null;
+  batteryLevel?: number | null;
+  assignedUserId?: number | null;
 }
 
-export type LocationRecordStage =
-  (typeof LocationRecordStage)[keyof typeof LocationRecordStage];
-
-export const LocationRecordStage = {
-  factory: "factory",
-  transport: "transport",
-  warehouse: "warehouse",
-  hospital: "hospital",
-  other: "other",
-} as const;
-
-export interface LocationRecord {
+export interface TrackingLog {
   id: number;
   assetId: number;
-  location: string;
-  stage: LocationRecordStage;
-  latitude?: number | null;
-  longitude?: number | null;
-  recordedAt: string;
-}
-
-export type CreateLocationBodyStage =
-  (typeof CreateLocationBodyStage)[keyof typeof CreateLocationBodyStage];
-
-export const CreateLocationBodyStage = {
-  factory: "factory",
-  transport: "transport",
-  warehouse: "warehouse",
-  hospital: "hospital",
-  other: "other",
-} as const;
-
-export interface CreateLocationBody {
-  location: string;
-  stage: CreateLocationBodyStage;
-  latitude?: number | null;
-  longitude?: number | null;
-}
-
-export interface TemperatureRecord {
-  id: number;
-  assetId: number;
-  temperature: number;
-  recordedAt: string;
-}
-
-export interface CreateTemperatureBody {
-  temperature: number;
+  location?: string | null;
+  temperature?: number | null;
+  status?: string | null;
+  message?: string | null;
+  timestamp: string;
 }
 
 export type AlertType = (typeof AlertType)[keyof typeof AlertType];
@@ -167,6 +237,7 @@ export const AlertType = {
   location_change: "location_change",
   lost: "lost",
   unauthorized_removal: "unauthorized_removal",
+  battery_low: "battery_low",
 } as const;
 
 export type AlertSeverity = (typeof AlertSeverity)[keyof typeof AlertSeverity];
@@ -182,6 +253,7 @@ export interface Alert {
   id: number;
   assetId: number;
   assetName: string;
+  tagId: string;
   type: AlertType;
   severity: AlertSeverity;
   message: string;
@@ -197,6 +269,7 @@ export interface DashboardSummary {
   lostAssets: number;
   unresolvedAlerts: number;
   criticalAlerts: number;
+  totalUsers: number;
 }
 
 export type ActivityItemType =
@@ -224,10 +297,19 @@ export interface CategoryCount {
   count: number;
 }
 
+export interface UserAssetSummary {
+  userId: number;
+  userName: string;
+  totalAssets: number;
+  activeAssets: number;
+  alertCount: number;
+}
+
 export type ListAssetsParams = {
   category?: ListAssetsCategory;
   status?: ListAssetsStatus;
   search?: string;
+  assignedUserId?: number;
 };
 
 export type ListAssetsCategory =
@@ -238,6 +320,9 @@ export const ListAssetsCategory = {
   pharmaceutical: "pharmaceutical",
   food: "food",
   equipment: "equipment",
+  logistics: "logistics",
+  hospital: "hospital",
+  construction: "construction",
   other: "other",
 } as const;
 
@@ -246,17 +331,13 @@ export type ListAssetsStatus =
 
 export const ListAssetsStatus = {
   active: "active",
-  inactive: "inactive",
-  lost: "lost",
-  in_transit: "in_transit",
   in_storage: "in_storage",
+  in_transit: "in_transit",
+  lost: "lost",
+  warning: "warning",
 } as const;
 
-export type GetAssetLocationsParams = {
-  limit?: number;
-};
-
-export type GetAssetTemperaturesParams = {
+export type GetAssetTrackingParams = {
   limit?: number;
 };
 

@@ -2,24 +2,20 @@ openapi: 3.1.0
 info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
-  version: 0.1.0
+  version: 0.2.0
   description: Intelligent Asset Tracker API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: auth
+  - name: users
   - name: assets
-    description: Asset management
-  - name: locations
-    description: Location tracking
-  - name: temperatures
-    description: Temperature tracking
   - name: alerts
-    description: Alert management
+  - name: tracking
   - name: dashboard
-    description: Dashboard statistics
+
 paths:
   /healthz:
     get:
@@ -34,26 +30,206 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
 
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginBody"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Invalid credentials
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: Logged out
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Not authenticated
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all users (admin only)
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create user (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserBody"
+      responses:
+        "201":
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: Not found
+    put:
+      operationId: updateUser
+      tags: [users]
+      summary: Update user (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserBody"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Delete user (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /users/{id}/assets:
+    get:
+      operationId: getUserAssets
+      tags: [users]
+      summary: Get assets assigned to user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Assets for user
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Asset"
+
+  /users/{id}/alerts:
+    get:
+      operationId: getUserAlerts
+      tags: [users]
+      summary: Get alerts for user's assets
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Alerts for user's assets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Alert"
+
   /assets:
     get:
       operationId: listAssets
       tags: [assets]
-      summary: List all assets
+      summary: List assets (filtered by user if not admin)
       parameters:
         - name: category
           in: query
           schema:
             type: string
-            enum: [clothing, pharmaceutical, food, equipment, other]
+            enum: [clothing, pharmaceutical, food, equipment, logistics, hospital, construction, other]
         - name: status
           in: query
           schema:
             type: string
-            enum: [active, inactive, lost, in_transit, in_storage]
+            enum: [active, in_storage, in_transit, lost, warning]
         - name: search
           in: query
           schema:
             type: string
+        - name: assignedUserId
+          in: query
+          schema:
+            type: integer
       responses:
         "200":
           description: List of assets
@@ -66,7 +242,7 @@ paths:
     post:
       operationId: createAsset
       tags: [assets]
-      summary: Create a new asset
+      summary: Create asset (admin only)
       requestBody:
         required: true
         content:
@@ -94,7 +270,7 @@ paths:
             type: integer
       responses:
         "200":
-          description: Asset detail
+          description: Asset
           content:
             application/json:
               schema:
@@ -127,7 +303,7 @@ paths:
     delete:
       operationId: deleteAsset
       tags: [assets]
-      summary: Delete asset
+      summary: Delete asset (admin only)
       parameters:
         - name: id
           in: path
@@ -138,11 +314,11 @@ paths:
         "204":
           description: Deleted
 
-  /assets/{id}/locations:
+  /assets/{id}/tracking:
     get:
-      operationId: getAssetLocations
-      tags: [locations]
-      summary: Get location history for an asset
+      operationId: getAssetTracking
+      tags: [tracking]
+      summary: Get tracking history for asset
       parameters:
         - name: id
           in: path
@@ -153,94 +329,43 @@ paths:
           in: query
           schema:
             type: integer
-            default: 20
+            default: 50
       responses:
         "200":
-          description: Location history
+          description: Tracking history
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/LocationRecord"
-    post:
-      operationId: addAssetLocation
-      tags: [locations]
-      summary: Add location record for an asset
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateLocationBody"
-      responses:
-        "201":
-          description: Created location record
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/LocationRecord"
+                  $ref: "#/components/schemas/TrackingLog"
 
-  /assets/{id}/temperatures:
+  /assets/{id}/alerts:
     get:
-      operationId: getAssetTemperatures
-      tags: [temperatures]
-      summary: Get temperature history for an asset
+      operationId: getAssetAlerts
+      tags: [assets]
+      summary: Get alerts for an asset
       parameters:
         - name: id
           in: path
           required: true
           schema:
             type: integer
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            default: 20
       responses:
         "200":
-          description: Temperature history
+          description: Alerts for asset
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/TemperatureRecord"
-    post:
-      operationId: addAssetTemperature
-      tags: [temperatures]
-      summary: Add temperature record for an asset
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateTemperatureBody"
-      responses:
-        "201":
-          description: Created temperature record
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TemperatureRecord"
+                  $ref: "#/components/schemas/Alert"
 
   /alerts:
     get:
       operationId: listAlerts
       tags: [alerts]
-      summary: List all alerts
+      summary: List alerts (filtered by user if not admin)
       parameters:
         - name: resolved
           in: query
@@ -284,10 +409,10 @@ paths:
     get:
       operationId: getDashboardSummary
       tags: [dashboard]
-      summary: Get dashboard summary statistics
+      summary: Get dashboard summary
       responses:
         "200":
-          description: Dashboard statistics
+          description: Summary
           content:
             application/json:
               schema:
@@ -297,7 +422,7 @@ paths:
     get:
       operationId: getRecentActivity
       tags: [dashboard]
-      summary: Get recent activity feed
+      summary: Get recent activity
       parameters:
         - name: limit
           in: query
@@ -306,7 +431,7 @@ paths:
             default: 10
       responses:
         "200":
-          description: Recent activity
+          description: Activity
           content:
             application/json:
               schema:
@@ -318,7 +443,7 @@ paths:
     get:
       operationId: getCategoryBreakdown
       tags: [dashboard]
-      summary: Get asset counts by category
+      summary: Get asset count by category
       responses:
         "200":
           description: Category breakdown
@@ -329,6 +454,21 @@ paths:
                 items:
                   $ref: "#/components/schemas/CategoryCount"
 
+  /dashboard/user-summary:
+    get:
+      operationId: getUserAssetSummary
+      tags: [dashboard]
+      summary: Get per-user asset summary (admin only)
+      responses:
+        "200":
+          description: User asset summary
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserAssetSummary"
+
 components:
   schemas:
     HealthStatus:
@@ -336,27 +476,136 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
-    Asset:
+    LoginBody:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required: [email, password]
+
+    AuthUser:
       type: object
       properties:
         id:
           type: integer
         name:
           type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, user]
+        company:
+          type: string
+          nullable: true
+        department:
+          type: string
+          nullable: true
+      required: [id, name, email, role]
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, user]
+        company:
+          type: string
+          nullable: true
+        department:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [active, inactive]
+        assignedAssetCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        lastLogin:
+          type: string
+          format: date-time
+          nullable: true
+      required: [id, name, email, role, status, assignedAssetCount, createdAt]
+
+    CreateUserBody:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+        role:
+          type: string
+          enum: [admin, user]
+        company:
+          type: string
+          nullable: true
+        department:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+      required: [name, email, password, role]
+
+    UpdateUserBody:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [admin, user]
+        company:
+          type: string
+          nullable: true
+        department:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [active, inactive]
+
+    Asset:
+      type: object
+      properties:
+        id:
+          type: integer
         tagId:
+          type: string
+        name:
           type: string
         category:
           type: string
-          enum: [clothing, pharmaceutical, food, equipment, other]
+          enum: [clothing, pharmaceutical, food, equipment, logistics, hospital, construction, other]
         status:
           type: string
-          enum: [active, inactive, lost, in_transit, in_storage]
-        description:
-          type: string
-          nullable: true
+          enum: [active, in_storage, in_transit, lost, warning]
         location:
           type: string
           nullable: true
@@ -369,38 +618,43 @@ components:
         maxTemperature:
           type: number
           nullable: true
+        batteryLevel:
+          type: integer
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        assignedUserId:
+          type: integer
+          nullable: true
+        assignedUserName:
+          type: string
+          nullable: true
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
-      required:
-        - id
-        - name
-        - tagId
-        - category
-        - status
-        - createdAt
-        - updatedAt
+      required: [id, tagId, name, category, status, createdAt, updatedAt]
 
     CreateAssetBody:
       type: object
       properties:
-        name:
-          type: string
         tagId:
+          type: string
+        name:
           type: string
         category:
           type: string
-          enum: [clothing, pharmaceutical, food, equipment, other]
+          enum: [clothing, pharmaceutical, food, equipment, logistics, hospital, construction, other]
         status:
           type: string
-          enum: [active, inactive, lost, in_transit, in_storage]
-        description:
+          enum: [active, in_storage, in_transit, lost, warning]
+        location:
           type: string
           nullable: true
-        location:
+        description:
           type: string
           nullable: true
         minTemperature:
@@ -409,11 +663,13 @@ components:
         maxTemperature:
           type: number
           nullable: true
-      required:
-        - name
-        - tagId
-        - category
-        - status
+        batteryLevel:
+          type: integer
+          nullable: true
+        assignedUserId:
+          type: integer
+          nullable: true
+      required: [tagId, name, category, status]
 
     UpdateAssetBody:
       type: object
@@ -422,14 +678,14 @@ components:
           type: string
         category:
           type: string
-          enum: [clothing, pharmaceutical, food, equipment, other]
+          enum: [clothing, pharmaceutical, food, equipment, logistics, hospital, construction, other]
         status:
           type: string
-          enum: [active, inactive, lost, in_transit, in_storage]
-        description:
+          enum: [active, in_storage, in_transit, lost, warning]
+        location:
           type: string
           nullable: true
-        location:
+        description:
           type: string
           nullable: true
         minTemperature:
@@ -438,8 +694,14 @@ components:
         maxTemperature:
           type: number
           nullable: true
+        batteryLevel:
+          type: integer
+          nullable: true
+        assignedUserId:
+          type: integer
+          nullable: true
 
-    LocationRecord:
+    TrackingLog:
       type: object
       properties:
         id:
@@ -448,68 +710,20 @@ components:
           type: integer
         location:
           type: string
-        stage:
-          type: string
-          enum: [factory, transport, warehouse, hospital, other]
-        latitude:
-          type: number
           nullable: true
-        longitude:
-          type: number
-          nullable: true
-        recordedAt:
-          type: string
-          format: date-time
-      required:
-        - id
-        - assetId
-        - location
-        - stage
-        - recordedAt
-
-    CreateLocationBody:
-      type: object
-      properties:
-        location:
-          type: string
-        stage:
-          type: string
-          enum: [factory, transport, warehouse, hospital, other]
-        latitude:
-          type: number
-          nullable: true
-        longitude:
-          type: number
-          nullable: true
-      required:
-        - location
-        - stage
-
-    TemperatureRecord:
-      type: object
-      properties:
-        id:
-          type: integer
-        assetId:
-          type: integer
         temperature:
           type: number
-        recordedAt:
+          nullable: true
+        status:
+          type: string
+          nullable: true
+        message:
+          type: string
+          nullable: true
+        timestamp:
           type: string
           format: date-time
-      required:
-        - id
-        - assetId
-        - temperature
-        - recordedAt
-
-    CreateTemperatureBody:
-      type: object
-      properties:
-        temperature:
-          type: number
-      required:
-        - temperature
+      required: [id, assetId, timestamp]
 
     Alert:
       type: object
@@ -520,9 +734,11 @@ components:
           type: integer
         assetName:
           type: string
+        tagId:
+          type: string
         type:
           type: string
-          enum: [temperature_high, temperature_low, location_change, lost, unauthorized_removal]
+          enum: [temperature_high, temperature_low, location_change, lost, unauthorized_removal, battery_low]
         severity:
           type: string
           enum: [low, medium, high, critical]
@@ -537,15 +753,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required:
-        - id
-        - assetId
-        - assetName
-        - type
-        - severity
-        - message
-        - resolved
-        - createdAt
+      required: [id, assetId, assetName, tagId, type, severity, message, resolved, createdAt]
 
     DashboardSummary:
       type: object
@@ -562,13 +770,9 @@ components:
           type: integer
         criticalAlerts:
           type: integer
-      required:
-        - totalAssets
-        - activeAssets
-        - inTransitAssets
-        - lostAssets
-        - unresolvedAlerts
-        - criticalAlerts
+        totalUsers:
+          type: integer
+      required: [totalAssets, activeAssets, inTransitAssets, lostAssets, unresolvedAlerts, criticalAlerts, totalUsers]
 
     ActivityItem:
       type: object
@@ -587,13 +791,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required:
-        - id
-        - assetId
-        - assetName
-        - type
-        - description
-        - createdAt
+      required: [id, assetId, assetName, type, description, createdAt]
 
     CategoryCount:
       type: object
@@ -602,6 +800,19 @@ components:
           type: string
         count:
           type: integer
-      required:
-        - category
-        - count
+      required: [category, count]
+
+    UserAssetSummary:
+      type: object
+      properties:
+        userId:
+          type: integer
+        userName:
+          type: string
+        totalAssets:
+          type: integer
+        activeAssets:
+          type: integer
+        alertCount:
+          type: integer
+      required: [userId, userName, totalAssets, activeAssets, alertCount]

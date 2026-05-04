@@ -1,12 +1,9 @@
 import { useState } from "react";
-import { useAddAssetLocation, useAddAssetTemperature, getGetAssetLocationsQueryKey, getGetAssetTemperaturesQueryKey, getGetAssetQueryKey, CreateLocationBodyStage } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
-import { useQueryClient } from "@tanstack/react-query";
 import { MapPin, Thermometer } from "lucide-react";
 
 export function SimulateReadingDialog({ assetId }: { assetId: number }) {
@@ -14,70 +11,43 @@ export function SimulateReadingDialog({ assetId }: { assetId: number }) {
   const [openTemp, setOpenTemp] = useState(false);
 
   const [location, setLocation] = useState("");
-  const [stage, setStage] = useState<CreateLocationBodyStage>("warehouse");
+  const [stage, setStage] = useState<string>("warehouse");
   
   const [temperature, setTemperature] = useState("");
-
-  const addLocation = useAddAssetLocation();
-  const addTemp = useAddAssetTemperature();
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
 
   const handleAddLocation = (e: React.FormEvent) => {
     e.preventDefault();
     if (!location) return;
-
-    addLocation.mutate({
-      id: assetId,
-      data: { location, stage }
-    }, {
-      onSuccess: () => {
-        toast({ title: "Location updated" });
-        queryClient.invalidateQueries({ queryKey: getGetAssetLocationsQueryKey(assetId) });
-        queryClient.invalidateQueries({ queryKey: getGetAssetQueryKey(assetId) });
-        setOpenLoc(false);
-        setLocation("");
-      }
-    });
+    setOpenLoc(false);
+    setLocation("");
   };
 
   const handleAddTemp = (e: React.FormEvent) => {
     e.preventDefault();
     if (!temperature) return;
-
-    addTemp.mutate({
-      id: assetId,
-      data: { temperature: Number(temperature) }
-    }, {
-      onSuccess: () => {
-        toast({ title: "Temperature logged" });
-        queryClient.invalidateQueries({ queryKey: getGetAssetTemperaturesQueryKey(assetId) });
-        queryClient.invalidateQueries({ queryKey: getGetAssetQueryKey(assetId) });
-        setOpenTemp(false);
-        setTemperature("");
-      }
-    });
+    setOpenTemp(false);
+    setTemperature("");
   };
 
   return (
     <div className="flex space-x-2">
       <Dialog open={openLoc} onOpenChange={setOpenLoc}>
         <DialogTrigger asChild>
-          <Button variant="outline" size="sm">
-            <MapPin className="mr-2 h-4 w-4" /> Simulate Move
+          <Button variant="outline" className="shadow-sm font-medium border-border">
+            <MapPin className="mr-2 h-4 w-4" /> Move Asset
           </Button>
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Update Location</DialogTitle>
+            <DialogTitle>Update Asset Location</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddLocation} className="space-y-4 pt-4">
             <div className="space-y-2">
-              <Label>Location Name</Label>
+              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Location Name</Label>
               <Input value={location} onChange={e => setLocation(e.target.value)} required placeholder="e.g. Loading Dock B" />
             </div>
             <div className="space-y-2">
-              <Label>Stage</Label>
+              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Stage</Label>
               <Select value={stage} onValueChange={(v: any) => setStage(v)}>
                 <SelectTrigger>
                   <SelectValue />
@@ -92,7 +62,8 @@ export function SimulateReadingDialog({ assetId }: { assetId: number }) {
               </Select>
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={addLocation.isPending || !location}>Save</Button>
+              <Button type="button" variant="outline" onClick={() => setOpenLoc(false)}>Cancel</Button>
+              <Button type="submit" disabled={!location}>Update Location</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -100,7 +71,7 @@ export function SimulateReadingDialog({ assetId }: { assetId: number }) {
 
       <Dialog open={openTemp} onOpenChange={setOpenTemp}>
         <DialogTrigger asChild>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" className="shadow-sm font-medium border-border">
             <Thermometer className="mr-2 h-4 w-4" /> Log Temp
           </Button>
         </DialogTrigger>
@@ -110,11 +81,12 @@ export function SimulateReadingDialog({ assetId }: { assetId: number }) {
           </DialogHeader>
           <form onSubmit={handleAddTemp} className="space-y-4 pt-4">
             <div className="space-y-2">
-              <Label>Temperature (°C)</Label>
+              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Temperature (°C)</Label>
               <Input type="number" step="0.1" value={temperature} onChange={e => setTemperature(e.target.value)} required />
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={addTemp.isPending || !temperature}>Save</Button>
+              <Button type="button" variant="outline" onClick={() => setOpenTemp(false)}>Cancel</Button>
+              <Button type="submit" disabled={!temperature}>Save Reading</Button>
             </DialogFooter>
           </form>
         </DialogContent>

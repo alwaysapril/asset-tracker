@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Api
  * Intelligent Asset Tracker API
- * OpenAPI spec version: 0.1.0
+ * OpenAPI spec version: 0.2.0
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
@@ -20,20 +20,22 @@ import type {
   ActivityItem,
   Alert,
   Asset,
+  AuthUser,
   CategoryCount,
   CreateAssetBody,
-  CreateLocationBody,
-  CreateTemperatureBody,
+  CreateUserBody,
   DashboardSummary,
-  GetAssetLocationsParams,
-  GetAssetTemperaturesParams,
+  GetAssetTrackingParams,
   GetRecentActivityParams,
   HealthStatus,
   ListAlertsParams,
   ListAssetsParams,
-  LocationRecord,
-  TemperatureRecord,
+  LoginBody,
+  TrackingLog,
   UpdateAssetBody,
+  UpdateUserBody,
+  User,
+  UserAssetSummary,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -121,7 +123,808 @@ export function useHealthCheck<
 }
 
 /**
- * @summary List all assets
+ * @summary Login
+ */
+export const getLoginUrl = () => {
+  return `/api/auth/login`;
+};
+
+export const login = async (
+  loginBody: LoginBody,
+  options?: RequestInit,
+): Promise<AuthUser> => {
+  return customFetch<AuthUser>(getLoginUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(loginBody),
+  });
+};
+
+export const getLoginMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof login>>,
+    TError,
+    { data: BodyType<LoginBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof login>>,
+  TError,
+  { data: BodyType<LoginBody> },
+  TContext
+> => {
+  const mutationKey = ["login"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof login>>,
+    { data: BodyType<LoginBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return login(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LoginMutationResult = NonNullable<
+  Awaited<ReturnType<typeof login>>
+>;
+export type LoginMutationBody = BodyType<LoginBody>;
+export type LoginMutationError = ErrorType<void>;
+
+/**
+ * @summary Login
+ */
+export const useLogin = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof login>>,
+    TError,
+    { data: BodyType<LoginBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof login>>,
+  TError,
+  { data: BodyType<LoginBody> },
+  TContext
+> => {
+  return useMutation(getLoginMutationOptions(options));
+};
+
+/**
+ * @summary Logout
+ */
+export const getLogoutUrl = () => {
+  return `/api/auth/logout`;
+};
+
+export const logout = async (options?: RequestInit): Promise<void> => {
+  return customFetch<void>(getLogoutUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getLogoutMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["logout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof logout>>,
+    void
+  > = () => {
+    return logout(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LogoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof logout>>
+>;
+
+export type LogoutMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Logout
+ */
+export const useLogout = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getLogoutMutationOptions(options));
+};
+
+/**
+ * @summary Get current user
+ */
+export const getGetMeUrl = () => {
+  return `/api/auth/me`;
+};
+
+export const getMe = async (options?: RequestInit): Promise<AuthUser> => {
+  return customFetch<AuthUser>(getGetMeUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMeQueryKey = () => {
+  return [`/api/auth/me`] as const;
+};
+
+export const getGetMeQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMe>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMeQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getMe>>> = ({
+    signal,
+  }) => getMe({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMe>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMeQueryResult = NonNullable<Awaited<ReturnType<typeof getMe>>>;
+export type GetMeQueryError = ErrorType<void>;
+
+/**
+ * @summary Get current user
+ */
+
+export function useGetMe<
+  TData = Awaited<ReturnType<typeof getMe>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMeQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List all users (admin only)
+ */
+export const getListUsersUrl = () => {
+  return `/api/users`;
+};
+
+export const listUsers = async (options?: RequestInit): Promise<User[]> => {
+  return customFetch<User[]>(getListUsersUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListUsersQueryKey = () => {
+  return [`/api/users`] as const;
+};
+
+export const getListUsersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listUsers>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListUsersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listUsers>>> = ({
+    signal,
+  }) => listUsers({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listUsers>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListUsersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listUsers>>
+>;
+export type ListUsersQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all users (admin only)
+ */
+
+export function useListUsers<
+  TData = Awaited<ReturnType<typeof listUsers>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListUsersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create user (admin only)
+ */
+export const getCreateUserUrl = () => {
+  return `/api/users`;
+};
+
+export const createUser = async (
+  createUserBody: CreateUserBody,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getCreateUserUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createUserBody),
+  });
+};
+
+export const getCreateUserMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createUser>>,
+    TError,
+    { data: BodyType<CreateUserBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createUser>>,
+  TError,
+  { data: BodyType<CreateUserBody> },
+  TContext
+> => {
+  const mutationKey = ["createUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createUser>>,
+    { data: BodyType<CreateUserBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createUser(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createUser>>
+>;
+export type CreateUserMutationBody = BodyType<CreateUserBody>;
+export type CreateUserMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create user (admin only)
+ */
+export const useCreateUser = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createUser>>,
+    TError,
+    { data: BodyType<CreateUserBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createUser>>,
+  TError,
+  { data: BodyType<CreateUserBody> },
+  TContext
+> => {
+  return useMutation(getCreateUserMutationOptions(options));
+};
+
+/**
+ * @summary Get user by ID (admin only)
+ */
+export const getGetUserUrl = (id: number) => {
+  return `/api/users/${id}`;
+};
+
+export const getUser = async (
+  id: number,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getGetUserUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetUserQueryKey = (id: number) => {
+  return [`/api/users/${id}`] as const;
+};
+
+export const getGetUserQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUser>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetUserQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getUser>>> = ({
+    signal,
+  }) => getUser(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData> & {
+    queryKey: QueryKey;
+  };
+};
+
+export type GetUserQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getUser>>
+>;
+export type GetUserQueryError = ErrorType<void>;
+
+/**
+ * @summary Get user by ID (admin only)
+ */
+
+export function useGetUser<
+  TData = Awaited<ReturnType<typeof getUser>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<Awaited<ReturnType<typeof getUser>>, TError, TData>;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetUserQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Update user (admin only)
+ */
+export const getUpdateUserUrl = (id: number) => {
+  return `/api/users/${id}`;
+};
+
+export const updateUser = async (
+  id: number,
+  updateUserBody: UpdateUserBody,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getUpdateUserUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateUserBody),
+  });
+};
+
+export const getUpdateUserMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateUser>>,
+    TError,
+    { id: number; data: BodyType<UpdateUserBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateUser>>,
+  TError,
+  { id: number; data: BodyType<UpdateUserBody> },
+  TContext
+> => {
+  const mutationKey = ["updateUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateUser>>,
+    { id: number; data: BodyType<UpdateUserBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateUser(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateUser>>
+>;
+export type UpdateUserMutationBody = BodyType<UpdateUserBody>;
+export type UpdateUserMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update user (admin only)
+ */
+export const useUpdateUser = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateUser>>,
+    TError,
+    { id: number; data: BodyType<UpdateUserBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateUser>>,
+  TError,
+  { id: number; data: BodyType<UpdateUserBody> },
+  TContext
+> => {
+  return useMutation(getUpdateUserMutationOptions(options));
+};
+
+/**
+ * @summary Delete user (admin only)
+ */
+export const getDeleteUserUrl = (id: number) => {
+  return `/api/users/${id}`;
+};
+
+export const deleteUser = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteUserUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteUserMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteUser>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteUser>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteUser"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteUser>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteUser(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteUser>>
+>;
+
+export type DeleteUserMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete user (admin only)
+ */
+export const useDeleteUser = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteUser>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteUser>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteUserMutationOptions(options));
+};
+
+/**
+ * @summary Get assets assigned to user
+ */
+export const getGetUserAssetsUrl = (id: number) => {
+  return `/api/users/${id}/assets`;
+};
+
+export const getUserAssets = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Asset[]> => {
+  return customFetch<Asset[]>(getGetUserAssetsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetUserAssetsQueryKey = (id: number) => {
+  return [`/api/users/${id}/assets`] as const;
+};
+
+export const getGetUserAssetsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUserAssets>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getUserAssets>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetUserAssetsQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getUserAssets>>> = ({
+    signal,
+  }) => getUserAssets(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUserAssets>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetUserAssetsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getUserAssets>>
+>;
+export type GetUserAssetsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get assets assigned to user
+ */
+
+export function useGetUserAssets<
+  TData = Awaited<ReturnType<typeof getUserAssets>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getUserAssets>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetUserAssetsQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get alerts for user's assets
+ */
+export const getGetUserAlertsUrl = (id: number) => {
+  return `/api/users/${id}/alerts`;
+};
+
+export const getUserAlerts = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Alert[]> => {
+  return customFetch<Alert[]>(getGetUserAlertsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetUserAlertsQueryKey = (id: number) => {
+  return [`/api/users/${id}/alerts`] as const;
+};
+
+export const getGetUserAlertsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUserAlerts>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getUserAlerts>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetUserAlertsQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getUserAlerts>>> = ({
+    signal,
+  }) => getUserAlerts(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUserAlerts>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetUserAlertsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getUserAlerts>>
+>;
+export type GetUserAlertsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get alerts for user's assets
+ */
+
+export function useGetUserAlerts<
+  TData = Awaited<ReturnType<typeof getUserAlerts>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getUserAlerts>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetUserAlertsQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List assets (filtered by user if not admin)
  */
 export const getListAssetsUrl = (params?: ListAssetsParams) => {
   const normalizedParams = new URLSearchParams();
@@ -188,7 +991,7 @@ export type ListAssetsQueryResult = NonNullable<
 export type ListAssetsQueryError = ErrorType<unknown>;
 
 /**
- * @summary List all assets
+ * @summary List assets (filtered by user if not admin)
  */
 
 export function useListAssets<
@@ -215,7 +1018,7 @@ export function useListAssets<
 }
 
 /**
- * @summary Create a new asset
+ * @summary Create asset (admin only)
  */
 export const getCreateAssetUrl = () => {
   return `/api/assets`;
@@ -278,7 +1081,7 @@ export type CreateAssetMutationBody = BodyType<CreateAssetBody>;
 export type CreateAssetMutationError = ErrorType<unknown>;
 
 /**
- * @summary Create a new asset
+ * @summary Create asset (admin only)
  */
 export const useCreateAsset = <
   TError = ErrorType<unknown>,
@@ -473,7 +1276,7 @@ export const useUpdateAsset = <
 };
 
 /**
- * @summary Delete asset
+ * @summary Delete asset (admin only)
  */
 export const getDeleteAssetUrl = (id: number) => {
   return `/api/assets/${id}`;
@@ -534,7 +1337,7 @@ export type DeleteAssetMutationResult = NonNullable<
 export type DeleteAssetMutationError = ErrorType<unknown>;
 
 /**
- * @summary Delete asset
+ * @summary Delete asset (admin only)
  */
 export const useDeleteAsset = <
   TError = ErrorType<unknown>,
@@ -557,11 +1360,11 @@ export const useDeleteAsset = <
 };
 
 /**
- * @summary Get location history for an asset
+ * @summary Get tracking history for asset
  */
-export const getGetAssetLocationsUrl = (
+export const getGetAssetTrackingUrl = (
   id: number,
-  params?: GetAssetLocationsParams,
+  params?: GetAssetTrackingParams,
 ) => {
   const normalizedParams = new URLSearchParams();
 
@@ -574,37 +1377,37 @@ export const getGetAssetLocationsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/api/assets/${id}/locations?${stringifiedParams}`
-    : `/api/assets/${id}/locations`;
+    ? `/api/assets/${id}/tracking?${stringifiedParams}`
+    : `/api/assets/${id}/tracking`;
 };
 
-export const getAssetLocations = async (
+export const getAssetTracking = async (
   id: number,
-  params?: GetAssetLocationsParams,
+  params?: GetAssetTrackingParams,
   options?: RequestInit,
-): Promise<LocationRecord[]> => {
-  return customFetch<LocationRecord[]>(getGetAssetLocationsUrl(id, params), {
+): Promise<TrackingLog[]> => {
+  return customFetch<TrackingLog[]>(getGetAssetTrackingUrl(id, params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getGetAssetLocationsQueryKey = (
+export const getGetAssetTrackingQueryKey = (
   id: number,
-  params?: GetAssetLocationsParams,
+  params?: GetAssetTrackingParams,
 ) => {
-  return [`/api/assets/${id}/locations`, ...(params ? [params] : [])] as const;
+  return [`/api/assets/${id}/tracking`, ...(params ? [params] : [])] as const;
 };
 
-export const getGetAssetLocationsQueryOptions = <
-  TData = Awaited<ReturnType<typeof getAssetLocations>>,
+export const getGetAssetTrackingQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAssetTracking>>,
   TError = ErrorType<unknown>,
 >(
   id: number,
-  params?: GetAssetLocationsParams,
+  params?: GetAssetTrackingParams,
   options?: {
     query?: UseQueryOptions<
-      Awaited<ReturnType<typeof getAssetLocations>>,
+      Awaited<ReturnType<typeof getAssetTracking>>,
       TError,
       TData
     >;
@@ -614,12 +1417,12 @@ export const getGetAssetLocationsQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getGetAssetLocationsQueryKey(id, params);
+    queryOptions?.queryKey ?? getGetAssetTrackingQueryKey(id, params);
 
   const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof getAssetLocations>>
+    Awaited<ReturnType<typeof getAssetTracking>>
   > = ({ signal }) =>
-    getAssetLocations(id, params, { signal, ...requestOptions });
+    getAssetTracking(id, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -627,37 +1430,37 @@ export const getGetAssetLocationsQueryOptions = <
     enabled: !!id,
     ...queryOptions,
   } as UseQueryOptions<
-    Awaited<ReturnType<typeof getAssetLocations>>,
+    Awaited<ReturnType<typeof getAssetTracking>>,
     TError,
     TData
   > & { queryKey: QueryKey };
 };
 
-export type GetAssetLocationsQueryResult = NonNullable<
-  Awaited<ReturnType<typeof getAssetLocations>>
+export type GetAssetTrackingQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAssetTracking>>
 >;
-export type GetAssetLocationsQueryError = ErrorType<unknown>;
+export type GetAssetTrackingQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get location history for an asset
+ * @summary Get tracking history for asset
  */
 
-export function useGetAssetLocations<
-  TData = Awaited<ReturnType<typeof getAssetLocations>>,
+export function useGetAssetTracking<
+  TData = Awaited<ReturnType<typeof getAssetTracking>>,
   TError = ErrorType<unknown>,
 >(
   id: number,
-  params?: GetAssetLocationsParams,
+  params?: GetAssetTrackingParams,
   options?: {
     query?: UseQueryOptions<
-      Awaited<ReturnType<typeof getAssetLocations>>,
+      Awaited<ReturnType<typeof getAssetTracking>>,
       TError,
       TData
     >;
     request?: SecondParameter<typeof customFetch>;
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getGetAssetLocationsQueryOptions(id, params, options);
+  const queryOptions = getGetAssetTrackingQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;
@@ -667,147 +1470,34 @@ export function useGetAssetLocations<
 }
 
 /**
- * @summary Add location record for an asset
+ * @summary Get alerts for an asset
  */
-export const getAddAssetLocationUrl = (id: number) => {
-  return `/api/assets/${id}/locations`;
+export const getGetAssetAlertsUrl = (id: number) => {
+  return `/api/assets/${id}/alerts`;
 };
 
-export const addAssetLocation = async (
+export const getAssetAlerts = async (
   id: number,
-  createLocationBody: CreateLocationBody,
   options?: RequestInit,
-): Promise<LocationRecord> => {
-  return customFetch<LocationRecord>(getAddAssetLocationUrl(id), {
+): Promise<Alert[]> => {
+  return customFetch<Alert[]>(getGetAssetAlertsUrl(id), {
     ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(createLocationBody),
+    method: "GET",
   });
 };
 
-export const getAddAssetLocationMutationOptions = <
-  TError = ErrorType<unknown>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof addAssetLocation>>,
-    TError,
-    { id: number; data: BodyType<CreateLocationBody> },
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof addAssetLocation>>,
-  TError,
-  { id: number; data: BodyType<CreateLocationBody> },
-  TContext
-> => {
-  const mutationKey = ["addAssetLocation"];
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation &&
-      "mutationKey" in options.mutation &&
-      options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof addAssetLocation>>,
-    { id: number; data: BodyType<CreateLocationBody> }
-  > = (props) => {
-    const { id, data } = props ?? {};
-
-    return addAssetLocation(id, data, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
+export const getGetAssetAlertsQueryKey = (id: number) => {
+  return [`/api/assets/${id}/alerts`] as const;
 };
 
-export type AddAssetLocationMutationResult = NonNullable<
-  Awaited<ReturnType<typeof addAssetLocation>>
->;
-export type AddAssetLocationMutationBody = BodyType<CreateLocationBody>;
-export type AddAssetLocationMutationError = ErrorType<unknown>;
-
-/**
- * @summary Add location record for an asset
- */
-export const useAddAssetLocation = <
-  TError = ErrorType<unknown>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof addAssetLocation>>,
-    TError,
-    { id: number; data: BodyType<CreateLocationBody> },
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationResult<
-  Awaited<ReturnType<typeof addAssetLocation>>,
-  TError,
-  { id: number; data: BodyType<CreateLocationBody> },
-  TContext
-> => {
-  return useMutation(getAddAssetLocationMutationOptions(options));
-};
-
-/**
- * @summary Get temperature history for an asset
- */
-export const getGetAssetTemperaturesUrl = (
-  id: number,
-  params?: GetAssetTemperaturesParams,
-) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? "null" : value.toString());
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0
-    ? `/api/assets/${id}/temperatures?${stringifiedParams}`
-    : `/api/assets/${id}/temperatures`;
-};
-
-export const getAssetTemperatures = async (
-  id: number,
-  params?: GetAssetTemperaturesParams,
-  options?: RequestInit,
-): Promise<TemperatureRecord[]> => {
-  return customFetch<TemperatureRecord[]>(
-    getGetAssetTemperaturesUrl(id, params),
-    {
-      ...options,
-      method: "GET",
-    },
-  );
-};
-
-export const getGetAssetTemperaturesQueryKey = (
-  id: number,
-  params?: GetAssetTemperaturesParams,
-) => {
-  return [
-    `/api/assets/${id}/temperatures`,
-    ...(params ? [params] : []),
-  ] as const;
-};
-
-export const getGetAssetTemperaturesQueryOptions = <
-  TData = Awaited<ReturnType<typeof getAssetTemperatures>>,
+export const getGetAssetAlertsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAssetAlerts>>,
   TError = ErrorType<unknown>,
 >(
   id: number,
-  params?: GetAssetTemperaturesParams,
   options?: {
     query?: UseQueryOptions<
-      Awaited<ReturnType<typeof getAssetTemperatures>>,
+      Awaited<ReturnType<typeof getAssetAlerts>>,
       TError,
       TData
     >;
@@ -816,13 +1506,11 @@ export const getGetAssetTemperaturesQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey =
-    queryOptions?.queryKey ?? getGetAssetTemperaturesQueryKey(id, params);
+  const queryKey = queryOptions?.queryKey ?? getGetAssetAlertsQueryKey(id);
 
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof getAssetTemperatures>>
-  > = ({ signal }) =>
-    getAssetTemperatures(id, params, { signal, ...requestOptions });
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAssetAlerts>>> = ({
+    signal,
+  }) => getAssetAlerts(id, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -830,37 +1518,36 @@ export const getGetAssetTemperaturesQueryOptions = <
     enabled: !!id,
     ...queryOptions,
   } as UseQueryOptions<
-    Awaited<ReturnType<typeof getAssetTemperatures>>,
+    Awaited<ReturnType<typeof getAssetAlerts>>,
     TError,
     TData
   > & { queryKey: QueryKey };
 };
 
-export type GetAssetTemperaturesQueryResult = NonNullable<
-  Awaited<ReturnType<typeof getAssetTemperatures>>
+export type GetAssetAlertsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAssetAlerts>>
 >;
-export type GetAssetTemperaturesQueryError = ErrorType<unknown>;
+export type GetAssetAlertsQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get temperature history for an asset
+ * @summary Get alerts for an asset
  */
 
-export function useGetAssetTemperatures<
-  TData = Awaited<ReturnType<typeof getAssetTemperatures>>,
+export function useGetAssetAlerts<
+  TData = Awaited<ReturnType<typeof getAssetAlerts>>,
   TError = ErrorType<unknown>,
 >(
   id: number,
-  params?: GetAssetTemperaturesParams,
   options?: {
     query?: UseQueryOptions<
-      Awaited<ReturnType<typeof getAssetTemperatures>>,
+      Awaited<ReturnType<typeof getAssetAlerts>>,
       TError,
       TData
     >;
     request?: SecondParameter<typeof customFetch>;
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getGetAssetTemperaturesQueryOptions(id, params, options);
+  const queryOptions = getGetAssetAlertsQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;
@@ -870,94 +1557,7 @@ export function useGetAssetTemperatures<
 }
 
 /**
- * @summary Add temperature record for an asset
- */
-export const getAddAssetTemperatureUrl = (id: number) => {
-  return `/api/assets/${id}/temperatures`;
-};
-
-export const addAssetTemperature = async (
-  id: number,
-  createTemperatureBody: CreateTemperatureBody,
-  options?: RequestInit,
-): Promise<TemperatureRecord> => {
-  return customFetch<TemperatureRecord>(getAddAssetTemperatureUrl(id), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(createTemperatureBody),
-  });
-};
-
-export const getAddAssetTemperatureMutationOptions = <
-  TError = ErrorType<unknown>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof addAssetTemperature>>,
-    TError,
-    { id: number; data: BodyType<CreateTemperatureBody> },
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationOptions<
-  Awaited<ReturnType<typeof addAssetTemperature>>,
-  TError,
-  { id: number; data: BodyType<CreateTemperatureBody> },
-  TContext
-> => {
-  const mutationKey = ["addAssetTemperature"];
-  const { mutation: mutationOptions, request: requestOptions } = options
-    ? options.mutation &&
-      "mutationKey" in options.mutation &&
-      options.mutation.mutationKey
-      ? options
-      : { ...options, mutation: { ...options.mutation, mutationKey } }
-    : { mutation: { mutationKey }, request: undefined };
-
-  const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof addAssetTemperature>>,
-    { id: number; data: BodyType<CreateTemperatureBody> }
-  > = (props) => {
-    const { id, data } = props ?? {};
-
-    return addAssetTemperature(id, data, requestOptions);
-  };
-
-  return { mutationFn, ...mutationOptions };
-};
-
-export type AddAssetTemperatureMutationResult = NonNullable<
-  Awaited<ReturnType<typeof addAssetTemperature>>
->;
-export type AddAssetTemperatureMutationBody = BodyType<CreateTemperatureBody>;
-export type AddAssetTemperatureMutationError = ErrorType<unknown>;
-
-/**
- * @summary Add temperature record for an asset
- */
-export const useAddAssetTemperature = <
-  TError = ErrorType<unknown>,
-  TContext = unknown,
->(options?: {
-  mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof addAssetTemperature>>,
-    TError,
-    { id: number; data: BodyType<CreateTemperatureBody> },
-    TContext
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseMutationResult<
-  Awaited<ReturnType<typeof addAssetTemperature>>,
-  TError,
-  { id: number; data: BodyType<CreateTemperatureBody> },
-  TContext
-> => {
-  return useMutation(getAddAssetTemperatureMutationOptions(options));
-};
-
-/**
- * @summary List all alerts
+ * @summary List alerts (filtered by user if not admin)
  */
 export const getListAlertsUrl = (params?: ListAlertsParams) => {
   const normalizedParams = new URLSearchParams();
@@ -1024,7 +1624,7 @@ export type ListAlertsQueryResult = NonNullable<
 export type ListAlertsQueryError = ErrorType<unknown>;
 
 /**
- * @summary List all alerts
+ * @summary List alerts (filtered by user if not admin)
  */
 
 export function useListAlerts<
@@ -1135,7 +1735,7 @@ export const useResolveAlert = <
 };
 
 /**
- * @summary Get dashboard summary statistics
+ * @summary Get dashboard summary
  */
 export const getGetDashboardSummaryUrl = () => {
   return `/api/dashboard/summary`;
@@ -1186,7 +1786,7 @@ export type GetDashboardSummaryQueryResult = NonNullable<
 export type GetDashboardSummaryQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get dashboard summary statistics
+ * @summary Get dashboard summary
  */
 
 export function useGetDashboardSummary<
@@ -1210,7 +1810,7 @@ export function useGetDashboardSummary<
 }
 
 /**
- * @summary Get recent activity feed
+ * @summary Get recent activity
  */
 export const getGetRecentActivityUrl = (params?: GetRecentActivityParams) => {
   const normalizedParams = new URLSearchParams();
@@ -1280,7 +1880,7 @@ export type GetRecentActivityQueryResult = NonNullable<
 export type GetRecentActivityQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get recent activity feed
+ * @summary Get recent activity
  */
 
 export function useGetRecentActivity<
@@ -1307,7 +1907,7 @@ export function useGetRecentActivity<
 }
 
 /**
- * @summary Get asset counts by category
+ * @summary Get asset count by category
  */
 export const getGetCategoryBreakdownUrl = () => {
   return `/api/dashboard/category-breakdown`;
@@ -1358,7 +1958,7 @@ export type GetCategoryBreakdownQueryResult = NonNullable<
 export type GetCategoryBreakdownQueryError = ErrorType<unknown>;
 
 /**
- * @summary Get asset counts by category
+ * @summary Get asset count by category
  */
 
 export function useGetCategoryBreakdown<
@@ -1373,6 +1973,81 @@ export function useGetCategoryBreakdown<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetCategoryBreakdownQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get per-user asset summary (admin only)
+ */
+export const getGetUserAssetSummaryUrl = () => {
+  return `/api/dashboard/user-summary`;
+};
+
+export const getUserAssetSummary = async (
+  options?: RequestInit,
+): Promise<UserAssetSummary[]> => {
+  return customFetch<UserAssetSummary[]>(getGetUserAssetSummaryUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetUserAssetSummaryQueryKey = () => {
+  return [`/api/dashboard/user-summary`] as const;
+};
+
+export const getGetUserAssetSummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUserAssetSummary>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getUserAssetSummary>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetUserAssetSummaryQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getUserAssetSummary>>
+  > = ({ signal }) => getUserAssetSummary({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUserAssetSummary>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetUserAssetSummaryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getUserAssetSummary>>
+>;
+export type GetUserAssetSummaryQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get per-user asset summary (admin only)
+ */
+
+export function useGetUserAssetSummary<
+  TData = Awaited<ReturnType<typeof getUserAssetSummary>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getUserAssetSummary>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetUserAssetSummaryQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

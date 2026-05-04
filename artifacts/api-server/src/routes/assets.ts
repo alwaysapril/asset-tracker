@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, assetsTable, locationRecordsTable, temperatureRecordsTable, alertsTable, activityLogTable } from "@workspace/db";
-import { eq, and, ilike, or } from "drizzle-orm";
+import { db, assetsTable, usersTable, trackingLogsTable, alertsTable, activityLogTable } from "@workspace/db";
+import { eq, and, ilike, or, sql, desc } from "drizzle-orm";
 import {
   ListAssetsQueryParams,
   CreateAssetBody,
@@ -8,53 +8,37 @@ import {
   UpdateAssetParams,
   UpdateAssetBody,
   DeleteAssetParams,
-  GetAssetLocationsParams,
-  GetAssetLocationsQueryParams,
-  AddAssetLocationParams,
-  AddAssetLocationBody,
-  GetAssetTemperaturesParams,
-  GetAssetTemperaturesQueryParams,
-  AddAssetTemperatureParams,
-  AddAssetTemperatureBody,
+  GetAssetTrackingParams,
+  GetAssetTrackingQueryParams,
+  GetAssetAlertsParams,
 } from "@workspace/api-zod";
+import { requireAuth, requireAdmin } from "../middlewares/auth";
 
 const router = Router();
 
-function formatAsset(asset: typeof assetsTable.$inferSelect) {
+function formatAsset(asset: typeof assetsTable.$inferSelect & { assignedUserName?: string | null }) {
   return {
     ...asset,
-    temperature: asset.temperature !== null ? parseFloat(asset.temperature) : null,
-    minTemperature: asset.minTemperature !== null ? parseFloat(asset.minTemperature) : null,
-    maxTemperature: asset.maxTemperature !== null ? parseFloat(asset.maxTemperature) : null,
+    temperature: asset.temperature !== null ? parseFloat(String(asset.temperature)) : null,
+    minTemperature: asset.minTemperature !== null ? parseFloat(String(asset.minTemperature)) : null,
+    maxTemperature: asset.maxTemperature !== null ? parseFloat(String(asset.maxTemperature)) : null,
+    assignedUserName: asset.assignedUserName ?? null,
   };
 }
 
-function formatLocation(loc: typeof locationRecordsTable.$inferSelect) {
-  return {
-    ...loc,
-    latitude: loc.latitude !== null ? parseFloat(loc.latitude) : null,
-    longitude: loc.longitude !== null ? parseFloat(loc.longitude) : null,
-  };
-}
-
-function formatTemperature(temp: typeof temperatureRecordsTable.$inferSelect) {
-  return {
-    ...temp,
-    temperature: parseFloat(temp.temperature),
-  };
-}
-
-router.get("/assets", async (req, res) => {
+router.get("/assets", requireAuth, async (req, res) => {
   const parsed = ListAssetsQueryParams.safeParse(req.query);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
-  const { category, status, search } = parsed.data;
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
-  let conditions = [];
+  const { category, status, search, assignedUserId } = parsed.data;
+  const sess = req.session as { userId?: number; userRole?: string };
+  const isAdmin = sess.userRole === "admin";
+
+  let conditions: any[] = [];
+  if (!isAdmin) conditions.push(eq(assetsTable.assignedUserId, sess.userId!));
   if (category) conditions.push(eq(assetsTable.category, category));
   if (status) conditions.push(eq(assetsTable.status, status));
+  if (assignedUserId) conditions.push(eq(assetsTable.assignedUserId, assignedUserId));
   if (search) {
     conditions.push(
       or(
@@ -65,31 +49,29 @@ router.get("/assets", async (req, res) => {
     );
   }
 
-  const assets = conditions.length > 0
-    ? await db.select().from(assetsTable).where(and(...conditions))
-    : await db.select().from(assetsTable);
+  const rows = await db
+    .select({ asset: assetsTable, userName: usersTable.name })
+    .from(assetsTable)
+    .leftJoin(usersTable, eq(assetsTable.assignedUserId, usersTable.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(assetsTable.updatedAt);
 
-  res.json(assets.map(formatAsset));
+  res.json(rows.map(r => formatAsset({ ...r.asset, assignedUserName: r.userName })));
 });
 
-router.post("/assets", async (req, res) => {
+router.post("/assets", requireAdmin, async (req, res) => {
   const parsed = CreateAssetBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
-  const { name, tagId, category, status, description, location, minTemperature, maxTemperature } = parsed.data;
-
+  const { tagId, name, category, status, location, description, minTemperature, maxTemperature, batteryLevel, assignedUserId } = parsed.data;
   const [asset] = await db.insert(assetsTable).values({
-    name,
-    tagId,
-    category,
-    status,
-    description: description ?? null,
+    tagId, name, category, status,
     location: location ?? null,
+    description: description ?? null,
     minTemperature: minTemperature?.toString() ?? null,
     maxTemperature: maxTemperature?.toString() ?? null,
+    batteryLevel: batteryLevel ?? null,
+    assignedUserId: assignedUserId ?? null,
   }).returning();
 
   await db.insert(activityLogTable).values({
@@ -98,251 +80,164 @@ router.post("/assets", async (req, res) => {
     description: `자산 "${name}" 등록됨 (태그: ${tagId})`,
   });
 
-  res.status(201).json(formatAsset(asset));
+  if (assignedUserId) {
+    await db.insert(trackingLogsTable).values({
+      assetId: asset.id,
+      location: location ?? null,
+      status,
+      message: `자산 최초 등록`,
+    });
+  }
+
+  const [userRow] = assignedUserId
+    ? await db.select().from(usersTable).where(eq(usersTable.id, assignedUserId))
+    : [];
+
+  res.status(201).json(formatAsset({ ...asset, assignedUserName: userRow?.name ?? null }));
 });
 
-router.get("/assets/:id", async (req, res) => {
+router.get("/assets/:id", requireAuth, async (req, res) => {
   const parsed = GetAssetParams.safeParse({ id: Number(req.params.id) });
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+
+  const [row] = await db
+    .select({ asset: assetsTable, userName: usersTable.name })
+    .from(assetsTable)
+    .leftJoin(usersTable, eq(assetsTable.assignedUserId, usersTable.id))
+    .where(eq(assetsTable.id, parsed.data.id));
+
+  if (!row) { res.status(404).json({ error: "Asset not found" }); return; }
+
+  const sess = req.session as { userId?: number; userRole?: string };
+  if (sess.userRole !== "admin" && row.asset.assignedUserId !== sess.userId) {
+    res.status(403).json({ error: "Forbidden" }); return;
   }
 
-  const [asset] = await db.select().from(assetsTable).where(eq(assetsTable.id, parsed.data.id));
-  if (!asset) {
-    res.status(404).json({ error: "Asset not found" });
-    return;
-  }
-  res.json(formatAsset(asset));
+  res.json(formatAsset({ ...row.asset, assignedUserName: row.userName }));
 });
 
-router.put("/assets/:id", async (req, res) => {
+router.put("/assets/:id", requireAuth, async (req, res) => {
   const paramParsed = UpdateAssetParams.safeParse({ id: Number(req.params.id) });
-  if (!paramParsed.success) {
-    res.status(400).json({ error: paramParsed.error.message });
-    return;
-  }
+  if (!paramParsed.success) { res.status(400).json({ error: paramParsed.error.message }); return; }
   const bodyParsed = UpdateAssetBody.safeParse(req.body);
-  if (!bodyParsed.success) {
-    res.status(400).json({ error: bodyParsed.error.message });
-    return;
-  }
+  if (!bodyParsed.success) { res.status(400).json({ error: bodyParsed.error.message }); return; }
 
   const [existing] = await db.select().from(assetsTable).where(eq(assetsTable.id, paramParsed.data.id));
-  if (!existing) {
-    res.status(404).json({ error: "Asset not found" });
-    return;
+  if (!existing) { res.status(404).json({ error: "Asset not found" }); return; }
+
+  const sess = req.session as { userId?: number; userRole?: string };
+  if (sess.userRole !== "admin" && existing.assignedUserId !== sess.userId) {
+    res.status(403).json({ error: "Forbidden" }); return;
   }
 
-  const { name, category, status, description, location, minTemperature, maxTemperature } = bodyParsed.data;
+  const { name, category, status, location, description, minTemperature, maxTemperature, batteryLevel, assignedUserId } = bodyParsed.data;
+  const update: Partial<typeof assetsTable.$inferInsert> = { updatedAt: new Date() };
+  if (name !== undefined) update.name = name;
+  if (category !== undefined) update.category = category;
+  if (status !== undefined) update.status = status;
+  if (location !== undefined) update.location = location ?? null;
+  if (description !== undefined) update.description = description ?? null;
+  if (minTemperature !== undefined) update.minTemperature = minTemperature?.toString() ?? null;
+  if (maxTemperature !== undefined) update.maxTemperature = maxTemperature?.toString() ?? null;
+  if (batteryLevel !== undefined) update.batteryLevel = batteryLevel ?? null;
+  if (assignedUserId !== undefined) update.assignedUserId = assignedUserId ?? null;
 
-  const updateData: Partial<typeof assetsTable.$inferInsert> = {
-    updatedAt: new Date(),
-  };
-
-  if (name !== undefined) updateData.name = name;
-  if (category !== undefined) updateData.category = category;
-  if (status !== undefined) updateData.status = status;
-  if (description !== undefined) updateData.description = description ?? null;
-  if (location !== undefined) updateData.location = location ?? null;
-  if (minTemperature !== undefined) updateData.minTemperature = minTemperature?.toString() ?? null;
-  if (maxTemperature !== undefined) updateData.maxTemperature = maxTemperature?.toString() ?? null;
-
-  const [updated] = await db.update(assetsTable)
-    .set(updateData)
-    .where(eq(assetsTable.id, paramParsed.data.id))
-    .returning();
+  const [updated] = await db.update(assetsTable).set(update).where(eq(assetsTable.id, paramParsed.data.id)).returning();
 
   if (status && status !== existing.status) {
     await db.insert(activityLogTable).values({
-      assetId: existing.id,
-      type: "status_change",
+      assetId: existing.id, type: "status_change",
       description: `상태 변경: ${existing.status} → ${status}`,
     });
-
     if (status === "lost") {
       await db.insert(alertsTable).values({
-        assetId: existing.id,
-        type: "lost",
-        severity: "critical",
-        message: `자산 "${existing.name}"이(가) 분실 상태로 변경되었습니다`,
-        resolved: false,
+        assetId: existing.id, type: "lost", severity: "critical",
+        message: `자산 "${existing.name}"이(가) 분실 상태로 변경`, resolved: false,
       });
     }
   }
 
-  res.json(formatAsset(updated));
+  if (location && location !== existing.location) {
+    await db.insert(trackingLogsTable).values({
+      assetId: existing.id, location, status: status ?? existing.status,
+      message: `위치 변경: ${existing.location ?? '미상'} → ${location}`,
+    });
+    await db.insert(activityLogTable).values({
+      assetId: existing.id, type: "location_update",
+      description: `위치 업데이트: ${location}`,
+    });
+  }
+
+  const [userRow] = (updated.assignedUserId)
+    ? await db.select().from(usersTable).where(eq(usersTable.id, updated.assignedUserId))
+    : [];
+
+  res.json(formatAsset({ ...updated, assignedUserName: userRow?.name ?? null }));
 });
 
-router.delete("/assets/:id", async (req, res) => {
+router.delete("/assets/:id", requireAdmin, async (req, res) => {
   const parsed = DeleteAssetParams.safeParse({ id: Number(req.params.id) });
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
-
-  const [asset] = await db.select().from(assetsTable).where(eq(assetsTable.id, parsed.data.id));
-  if (!asset) {
-    res.status(404).json({ error: "Asset not found" });
-    return;
-  }
-
-  await db.delete(assetsTable).where(eq(assetsTable.id, parsed.data.id));
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+  const [deleted] = await db.delete(assetsTable).where(eq(assetsTable.id, parsed.data.id)).returning();
+  if (!deleted) { res.status(404).json({ error: "Asset not found" }); return; }
   res.status(204).send();
 });
 
-router.get("/assets/:id/locations", async (req, res) => {
-  const paramParsed = GetAssetLocationsParams.safeParse({ id: Number(req.params.id) });
-  if (!paramParsed.success) {
-    res.status(400).json({ error: paramParsed.error.message });
-    return;
-  }
-  const queryParsed = GetAssetLocationsQueryParams.safeParse(req.query);
-  if (!queryParsed.success) {
-    res.status(400).json({ error: queryParsed.error.message });
-    return;
-  }
-
-  const limit = queryParsed.data.limit ?? 20;
-  const records = await db.select()
-    .from(locationRecordsTable)
-    .where(eq(locationRecordsTable.assetId, paramParsed.data.id))
-    .orderBy(locationRecordsTable.recordedAt)
-    .limit(limit);
-
-  res.json(records.map(formatLocation));
-});
-
-router.post("/assets/:id/locations", async (req, res) => {
-  const paramParsed = AddAssetLocationParams.safeParse({ id: Number(req.params.id) });
-  if (!paramParsed.success) {
-    res.status(400).json({ error: paramParsed.error.message });
-    return;
-  }
-  const bodyParsed = AddAssetLocationBody.safeParse(req.body);
-  if (!bodyParsed.success) {
-    res.status(400).json({ error: bodyParsed.error.message });
-    return;
-  }
+router.get("/assets/:id/tracking", requireAuth, async (req, res) => {
+  const paramParsed = GetAssetTrackingParams.safeParse({ id: Number(req.params.id) });
+  if (!paramParsed.success) { res.status(400).json({ error: paramParsed.error.message }); return; }
+  const queryParsed = GetAssetTrackingQueryParams.safeParse(req.query);
+  const limit = queryParsed.success ? (queryParsed.data.limit ?? 50) : 50;
 
   const [asset] = await db.select().from(assetsTable).where(eq(assetsTable.id, paramParsed.data.id));
-  if (!asset) {
-    res.status(404).json({ error: "Asset not found" });
-    return;
+  if (!asset) { res.status(404).json({ error: "Asset not found" }); return; }
+
+  const sess = req.session as { userId?: number; userRole?: string };
+  if (sess.userRole !== "admin" && asset.assignedUserId !== sess.userId) {
+    res.status(403).json({ error: "Forbidden" }); return;
   }
 
-  const { location, stage, latitude, longitude } = bodyParsed.data;
-
-  const [record] = await db.insert(locationRecordsTable).values({
-    assetId: paramParsed.data.id,
-    location,
-    stage,
-    latitude: latitude?.toString() ?? null,
-    longitude: longitude?.toString() ?? null,
-  }).returning();
-
-  await db.update(assetsTable)
-    .set({ location, updatedAt: new Date() })
-    .where(eq(assetsTable.id, paramParsed.data.id));
-
-  await db.insert(activityLogTable).values({
-    assetId: paramParsed.data.id,
-    type: "location_update",
-    description: `위치 업데이트: ${location} (${stage})`,
-  });
-
-  res.status(201).json(formatLocation(record));
-});
-
-router.get("/assets/:id/temperatures", async (req, res) => {
-  const paramParsed = GetAssetTemperaturesParams.safeParse({ id: Number(req.params.id) });
-  if (!paramParsed.success) {
-    res.status(400).json({ error: paramParsed.error.message });
-    return;
-  }
-  const queryParsed = GetAssetTemperaturesQueryParams.safeParse(req.query);
-  if (!queryParsed.success) {
-    res.status(400).json({ error: queryParsed.error.message });
-    return;
-  }
-
-  const limit = queryParsed.data.limit ?? 20;
-  const records = await db.select()
-    .from(temperatureRecordsTable)
-    .where(eq(temperatureRecordsTable.assetId, paramParsed.data.id))
-    .orderBy(temperatureRecordsTable.recordedAt)
+  const logs = await db.select().from(trackingLogsTable)
+    .where(eq(trackingLogsTable.assetId, paramParsed.data.id))
+    .orderBy(desc(trackingLogsTable.timestamp))
     .limit(limit);
 
-  res.json(records.map(formatTemperature));
+  res.json(logs.map(l => ({
+    ...l,
+    temperature: l.temperature !== null ? parseFloat(String(l.temperature)) : null,
+  })));
 });
 
-router.post("/assets/:id/temperatures", async (req, res) => {
-  const paramParsed = AddAssetTemperatureParams.safeParse({ id: Number(req.params.id) });
-  if (!paramParsed.success) {
-    res.status(400).json({ error: paramParsed.error.message });
-    return;
-  }
-  const bodyParsed = AddAssetTemperatureBody.safeParse(req.body);
-  if (!bodyParsed.success) {
-    res.status(400).json({ error: bodyParsed.error.message });
-    return;
-  }
+router.get("/assets/:id/alerts", requireAuth, async (req, res) => {
+  const parsed = GetAssetAlertsParams.safeParse({ id: Number(req.params.id) });
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
-  const [asset] = await db.select().from(assetsTable).where(eq(assetsTable.id, paramParsed.data.id));
-  if (!asset) {
-    res.status(404).json({ error: "Asset not found" });
-    return;
+  const [asset] = await db.select().from(assetsTable).where(eq(assetsTable.id, parsed.data.id));
+  if (!asset) { res.status(404).json({ error: "Asset not found" }); return; }
+
+  const sess = req.session as { userId?: number; userRole?: string };
+  if (sess.userRole !== "admin" && asset.assignedUserId !== sess.userId) {
+    res.status(403).json({ error: "Forbidden" }); return;
   }
 
-  const { temperature } = bodyParsed.data;
+  const alerts = await db.select({
+    id: alertsTable.id,
+    assetId: alertsTable.assetId,
+    assetName: assetsTable.name,
+    tagId: assetsTable.tagId,
+    type: alertsTable.type,
+    severity: alertsTable.severity,
+    message: alertsTable.message,
+    resolved: alertsTable.resolved,
+    resolvedAt: alertsTable.resolvedAt,
+    createdAt: alertsTable.createdAt,
+  })
+    .from(alertsTable)
+    .innerJoin(assetsTable, eq(alertsTable.assetId, assetsTable.id))
+    .where(eq(alertsTable.assetId, parsed.data.id))
+    .orderBy(desc(alertsTable.createdAt));
 
-  const [record] = await db.insert(temperatureRecordsTable).values({
-    assetId: paramParsed.data.id,
-    temperature: temperature.toString(),
-  }).returning();
-
-  await db.update(assetsTable)
-    .set({ temperature: temperature.toString(), updatedAt: new Date() })
-    .where(eq(assetsTable.id, paramParsed.data.id));
-
-  await db.insert(activityLogTable).values({
-    assetId: paramParsed.data.id,
-    type: "temperature_update",
-    description: `온도 기록: ${temperature}°C`,
-  });
-
-  const minTemp = asset.minTemperature ? parseFloat(asset.minTemperature) : null;
-  const maxTemp = asset.maxTemperature ? parseFloat(asset.maxTemperature) : null;
-
-  if (maxTemp !== null && temperature > maxTemp) {
-    await db.insert(alertsTable).values({
-      assetId: paramParsed.data.id,
-      type: "temperature_high",
-      severity: temperature > maxTemp + 5 ? "critical" : "high",
-      message: `온도 초과: ${temperature}°C (최대 허용: ${maxTemp}°C)`,
-      resolved: false,
-    });
-    await db.insert(activityLogTable).values({
-      assetId: paramParsed.data.id,
-      type: "alert_created",
-      description: `고온 경보 발생: ${temperature}°C`,
-    });
-  } else if (minTemp !== null && temperature < minTemp) {
-    await db.insert(alertsTable).values({
-      assetId: paramParsed.data.id,
-      type: "temperature_low",
-      severity: temperature < minTemp - 5 ? "critical" : "high",
-      message: `온도 미달: ${temperature}°C (최소 허용: ${minTemp}°C)`,
-      resolved: false,
-    });
-    await db.insert(activityLogTable).values({
-      assetId: paramParsed.data.id,
-      type: "alert_created",
-      description: `저온 경보 발생: ${temperature}°C`,
-    });
-  }
-
-  res.status(201).json(formatTemperature(record));
+  res.json(alerts);
 });
 
 export default router;
